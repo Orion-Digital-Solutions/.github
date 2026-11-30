@@ -191,7 +191,7 @@ This section applies to this repository (`Orion-Digital-Solutions/.github`) only
 
 - Every change goes through a pull request. Nobody pushes to `main` directly.
 - A code owner must approve (see [`CODEOWNERS`](CODEOWNERS): DevOps and engineering leads for `.github/workflows/` and `workflow-templates/`).
-- The **Lint workflows** check (actionlint, zizmor, pinned-inputs) must be green. Run the same tools locally before pushing if you can.
+- The **Lint workflows** check (actionlint, zizmor, pinned-inputs, sonar-steps) must be green. sonar-steps runs `python .github/scripts/test_sonar_steps.py` (needs PyYAML, bash, jq, python3 3.11+); add a case there when you change the SonarCloud or plan step scripts. Run the same tools locally before pushing if you can.
 - If a PR is stacked on another PR's branch, do **not** delete that base branch until the dependent PR has been retargeted to `main` (**Edit** next to the PR title). Deleting a PR's base branch can make GitHub close the dependent PR.
 
 ### 2. Test in the sandbox
@@ -230,7 +230,7 @@ git tag -f v1 "$SHA"
 git push -f origin v1
 ```
 
-Publish a GitHub release for `vX.Y.Z` with short notes (what changed, anything callers must do). To roll back, move `v1` back to the previous release commit the same way; never rewrite a `vX.Y.Z` tag.
+Publish a GitHub release for `vX.Y.Z` with short notes (what changed, anything callers must do), taken from its [`CHANGELOG.md`](CHANGELOG.md) section. Before tagging, change that section's heading from "(unreleased)" to the release date. To roll back, move `v1` back to the previous release commit the same way; never rewrite a `vX.Y.Z` tag.
 
 ### Semantic versioning for these workflows
 

@@ -89,6 +89,12 @@ on:
         type: string
         default: "."
 
+      sonar-project-version:
+        description: "sonar.projectVersion for the SINGLE-project path. Blank = detected from package.json / pyproject.toml / *.csproj / pom.xml at the repo root (none found = no version, a notice). Ignored when sonar-projects is set (use its \"project-version\" key)."
+        required: false
+        type: string
+        default: ""
+
       # ── Monorepo: multiple SonarCloud projects bound to one repo ──────────────
       # JSON array — one element per sub-project, each its own SonarCloud project
       # (own key, own Quality Gate, own PR decoration). Mutually exclusive with the
@@ -97,10 +103,17 @@ on:
       #     "sources": "src",                            # relative to base-dir when set
       #     "paths": ["packages/shared/*"],              # optional, v2: extra change triggers
       #     "project-name": "...",                       # optional, all below optional
+      #     "project-version": "1.4.0",                  # string; blank/absent = detected
+      #                                                  # from the manifest in base-dir
+      #     "exclusions": "**/*.spec.ts,**/*.test.*",    # string; ADDED to the default list
       #     "node-version": "20", "python-version": "3.12", "java-version": "17",
       #     "js-coverage-report": "coverage/lcov.info",  # relative to base-dir
       #     "python-coverage-report": "coverage.xml",
       #     "coverage-artifact": "web-cov", "sonar-extra-args": "-Dsonar.x=y" }
+      # "exclusions" is added to sonarcloud.yml's default exclusion list (tests,
+      # node_modules, vendor, *.min.js, migrations), so it need not repeat them.
+      # To replace the defaults instead, pass -Dsonar.exclusions=... in
+      # "sonar-extra-args" (later arguments win).
       # Set "base-dir" to the sub-project's directory so coverage report paths
       # (which tools emit relative to that dir) resolve — otherwise SonarCloud
       # looks for them at the repo root and reports 0% coverage. With base-dir
@@ -419,6 +432,7 @@ jobs:
         env:
           SONAR_KEY:       ${{ inputs.sonar-project-key }}
           SONAR_SOURCES:   ${{ inputs.sonar-sources }}
+          SONAR_VERSION:   ${{ inputs.sonar-project-version }}
           SONAR_PROJECTS:  ${{ inputs.sonar-projects }}
           SONAR_PY_COV:    ${{ inputs.sonar-python-coverage-report }}
           SONAR_JS_COV:    ${{ inputs.sonar-js-coverage-report }}
@@ -456,6 +470,10 @@ jobs:
               echo "::error::'sonar-projects' is not valid JSON (expected an array)."
               exit 1
             fi
+            if ! printf '%s' "${SONAR_PROJECTS}" | jq -e 'all(.[]; type == "object")' >/dev/null 2>&1; then
+              echo "::error::Every element of 'sonar-projects' must be a JSON object."
+              exit 1
+            fi
             if printf '%s' "${SONAR_PROJECTS}" | jq -e 'length > 0 and any(.[]; (.key // "") == "")' >/dev/null 2>&1; then
               echo "::error::Every element of 'sonar-projects' must have a non-empty \"key\"."
               exit 1
@@ -464,6 +482,14 @@ jobs:
               echo "::error::\"paths\" in 'sonar-projects' must be an array of strings (glob patterns)."
               exit 1
             fi
+            # Forwarded to sonarcloud.yml string inputs; the values themselves
+            # are validated there (version format, exclusion entries).
+            for k in project-version exclusions; do
+              if ! printf '%s' "${SONAR_PROJECTS}" | jq -e --arg k "$k" 'all(.[]; .[$k] == null or (.[$k] | type) == "string")' >/dev/null 2>&1; then
+                echo "::error::\"$k\" in 'sonar-projects' must be a string."
+                exit 1
+              fi
+            done
             # Default 'sources' to the repo root when an element omits it.
             SONAR_JSON=$(printf '%s' "${SONAR_PROJECTS}" | jq -c '[ .[] | .sources = (.sources // ".") ]')
           elif [ -n "${SONAR_KEY}" ]; then
@@ -471,6 +497,7 @@ jobs:
             SONAR_JSON=$(jq -nc \
               --arg key    "${SONAR_KEY}" \
               --arg src    "${SONAR_SOURCES:-.}" \
+              --arg ver    "${SONAR_VERSION}" \
               --arg pycov  "${SONAR_PY_COV}" \
               --arg jscov  "${SONAR_JS_COV}" \
               --arg covart "${SONAR_COV_ART}" \
@@ -479,6 +506,7 @@ jobs:
               --arg node   "${NODE_VERSION}" \
               --arg java   "${JAVA_VERSION}" \
               '[{ key: $key, sources: $src,
+                  "project-version": $ver,
                   "python-coverage-report": $pycov,
                   "js-coverage-report": $jscov,
                   "coverage-artifact": $covart,
@@ -489,7 +517,7 @@ jobs:
           fi
           SONAR_TOTAL=$(printf '%s' "${SONAR_JSON}" | jq 'length')
           echo "Configured ${SONAR_TOTAL} SonarCloud project(s):"
-          printf '%s' "${SONAR_JSON}" | jq -r '.[] | "  - \(.key)  (base-dir: \(."base-dir" // "."), sources: \(.sources))"' || true
+          printf '%s' "${SONAR_JSON}" | jq -r '.[] | "  - \(.key)  (base-dir: \(."base-dir" // "."), sources: \(.sources), version: \(."project-version" // "" | if . == "" then "auto" else tojson end))"' || true
 
           # ════════════════════════════════════════════════════════════════════
           # Docker targets → normalised JSON array
@@ -812,8 +840,13 @@ jobs:
     with:
       project-key:            ${{ matrix.proj.key }}
       project-name:           ${{ matrix.proj.project-name }}
+      project-version:        ${{ matrix.proj.project-version }}
       base-dir:               ${{ matrix.proj.base-dir }}
       sources:                ${{ matrix.proj.sources }}
+      # An element's "exclusions" is ADDED to sonarcloud.yml's default list.
+      # Never pass it as `exclusions`: an absent key evaluates to '', which
+      # would replace the default list with nothing.
+      additional-exclusions:  ${{ matrix.proj.exclusions }}
       python-version:         ${{ matrix.proj.python-version }}
       node-version:           ${{ matrix.proj.node-version }}
       java-version:           ${{ matrix.proj.java-version }}

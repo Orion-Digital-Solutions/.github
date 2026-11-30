@@ -74,6 +74,7 @@ This is the **central engineering standards repository** for the Orion Digital S
 │   ├── dependency-review.yml + .json   PR dependency vulnerability review
 │   └── codeql-analysis.yml + .json     GitHub CodeQL static analysis
 │
+├── CHANGELOG.md                        Release notes for the shared workflows (from v2.1.0)
 ├── MIGRATION.md                        Moving a caller from @main / @v1 to @v2
 ├── ROADMAP.md                          CI/CD roadmap for the shared workflows
 ├── CODE_OF_CONDUCT.md                  Community standards (org-wide default)
@@ -265,14 +266,20 @@ with:
                                      # Format: orion-digital-solutions_<repo-name>
                                      # Leave blank to skip, or when using sonar-projects.
   sonar-sources: "."                 # Directory to analyse for the single-project path.
+  sonar-project-version: ""          # sonar.projectVersion (single-project path).
+                                     # Blank = read from package.json, pyproject.toml,
+                                     # a single *.csproj or pom.xml at the repo root.
+                                     # See "Project version" below.
 
   # ── SonarCloud (monorepo) ──────────────────────────────────────────────
   # Mutually exclusive with sonar-project-key. JSON array, one object per
   # sub-project — each its own SonarCloud project, Quality Gate, and PR check.
   # A PR touching several sub-projects posts a separate gate check per project.
-  # Per-element keys: key (required), base-dir, sources, project-name,
-  # node-version, python-version, java-version, js-coverage-report,
-  # python-coverage-report, coverage-artifact, sonar-extra-args.
+  # Per-element keys: key (required), base-dir, sources, paths, project-name,
+  # project-version, exclusions, node-version, python-version, java-version,
+  # js-coverage-report, python-coverage-report, coverage-artifact,
+  # sonar-extra-args. "exclusions" is ADDED to the default exclusion list;
+  # a blank "project-version" is read from the manifest in base-dir.
   # Set base-dir to the sub-project's directory (e.g. apps/web); sources,
   # exclusions, and coverage paths are then RELATIVE to it, so the coverage
   # tools' app-relative report paths resolve (otherwise SonarCloud looks at the
@@ -362,6 +369,13 @@ of the scalars:
   paths are then **relative to it**, so the app-relative paths your test tools emit
   resolve — without `base-dir`, SonarCloud looks at the repo root and reports **0%
   coverage**.
+
+  Optional per-element keys (all strings):
+
+  | Key | Effect |
+  |---|---|
+  | `project-version` | `sonar.projectVersion` for that project. Blank or absent: read from the manifest in `base-dir` (see [Project version](#project-version)). |
+  | `exclusions` | Comma-separated globs, relative to `base-dir`, **added** to the default exclusion list (`**/tests/**,**/test/**,**/__tests__/**,**/node_modules/**,**/vendor/**,**/*.min.js,**/migrations/**`), so you don't repeat the defaults. To replace the defaults instead, put `-Dsonar.exclusions=...` in `sonar-extra-args`. An entry containing whitespace or a quote fails the scan. |
 - **Docker:** by default **all** Dockerfiles are auto-detected and linted (one matrix
   leg each), minus the built-in non-production excludes and any `docker-exclude` globs.
   Pass `docker-targets` to pin an explicit set instead.
@@ -369,7 +383,7 @@ of the scalars:
 ```yaml
 with:
   sonar-projects: >-
-    [{"key":"orion-digital-solutions_myrepo-web","base-dir":"apps/web","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"web-cov"},
+    [{"key":"orion-digital-solutions_myrepo-web","base-dir":"apps/web","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"web-cov","exclusions":"**/*.spec.ts,**/*.test.*"},
      {"key":"orion-digital-solutions_myrepo-api","base-dir":"apps/api","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"api-cov"},
      {"key":"orion-digital-solutions_myrepo-py","base-dir":"services/py","sources":"src","python-version":"3.12","python-coverage-report":"coverage.xml","coverage-artifact":"py-cov"}]
   docker-targets: >-
@@ -478,6 +492,8 @@ jobs:
       python-version: "3.11"                          # optional
       python-coverage-report: "coverage.xml"          # optional
       js-coverage-report: "coverage/lcov.info"        # optional (JS/TS)
+      project-version: ""                             # optional; blank = from package.json, pyproject.toml, *.csproj or pom.xml
+      additional-exclusions: "**/*.spec.ts"           # optional; added to `exclusions` (which, if set, replaces the defaults)
       fail-on-quality-gate: true                      # default
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -653,6 +669,19 @@ For accurate delta reporting on the `main` branch, set the new code definition o
 
 This makes the Quality Gate focus on regressions introduced since the last release rather than pre-existing issues.
 
+"Previous version" only works if each analysis carries a project version: the new-code period restarts whenever the version changes. See [Project version](#project-version).
+
+### Project version
+
+Since v2.1.0 every SonarCloud scan sends `sonar.projectVersion` when it can find one. The first match wins:
+
+1. The `project-version` input (`sonar-project-version` on the orchestrator's single-project path; `"project-version"` in a `sonar-projects` element).
+2. Nothing is added when `sonar-extra-args` or `<base-dir>/sonar-project.properties` already sets `sonar.projectVersion`: that value is used as before.
+3. The first manifest in `base-dir` (the repo root when blank) that declares a version: `package.json` `"version"` → `pyproject.toml` `[project].version`, then `[tool.poetry].version` → the `<Version>` of the only `*.csproj` in that directory → `pom.xml` `<version>` (or the `<parent>` version).
+4. None found: no version is sent, and the scan log shows a notice. The scan never fails because a version is missing.
+
+The version must be 1-100 characters from `A-Z a-z 0-9 . _ + -`. An invalid `project-version` input fails the scan. An invalid value read from a manifest (for example Maven's `${revision}`) is ignored with a warning. The `Resolve project version` step logs the version it chose and where it came from, and `Resolve SonarCloud scan properties` logs the full scanner arguments.
+
 ### Passing coverage to SonarCloud
 
 Coverage in SonarCloud is optional but valuable. The shared **SonarCloud** reusable workflow checks out your repository on its own runner and points the scanner at the paths you pass in (`sonar-python-coverage-report`, `sonar-js-coverage-report`). Those files must **exist on that checkout** when the scanner runs.
@@ -751,11 +780,18 @@ On **pull requests**, `.gitleaks.toml` and `.gitleaksignore` are read from the *
 
 ### SonarCloud exclusions (per repository)
 
-Pass `sonar.exclusions` via a `sonar-project.properties` file in your repository root. The SonarCloud workflow merges it with the workflow-level configuration.
+The SonarCloud workflow always passes `-Dsonar.exclusions` on the scanner command line, and command-line properties take precedence over `sonar-project.properties`, so a `sonar.exclusions` line in that file has no effect. Set exclusions through the workflow instead:
+
+| Caller | How |
+|---|---|
+| Orchestrator, monorepo | `"exclusions"` in the `sonar-projects` element: **added** to the default list. |
+| `sonarcloud.yml` directly | `additional-exclusions`: added to the default list. `exclusions`: **replaces** the default list. |
+| Either, to replace the defaults | `-Dsonar.exclusions=...` in `sonar-extra-args` (it comes later on the command line). |
+
+Other properties the workflow does not pass, such as `sonar.coverage.exclusions`, still work from `sonar-project.properties`:
 
 ```properties
 # sonar-project.properties
-sonar.exclusions=**/migrations/**,**/generated/**,**/fixtures/**
 sonar.coverage.exclusions=**/tests/**,**/__init__.py
 ```
 

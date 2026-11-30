@@ -30,7 +30,9 @@ jobs:
       # ── Uncomment and configure options as needed for this project ──────
       # project-name: "My Project Display Name"
       # sources: "src"
-      # exclusions: "**/tests/**,**/node_modules/**"
+      # additional-exclusions: "**/*.spec.ts,**/*.test.*"  # added to the default list
+      # exclusions: "**/tests/**,**/node_modules/**"     # REPLACES the default list
+      # project-version: "1.0.0"         # default: from package.json / pyproject.toml / *.csproj / pom.xml
       # python-version: "3.11"           # set for Python projects
       # node-version: "20"               # set for JS/TS projects
       # java-version: "17"               # set for Java/Kotlin projects
