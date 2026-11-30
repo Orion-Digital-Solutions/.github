@@ -2,7 +2,7 @@
 
 Changes to the shared workflows, newest first. Releases follow [CONTRIBUTING.md, "Releasing the shared workflows"](CONTRIBUTING.md#releasing-the-shared-workflows); each `vX.Y.Z` also has a GitHub Release with the same notes. Releases up to v2.0.0 are documented only in [GitHub Releases](https://github.com/Orion-Digital-Solutions/.github/releases).
 
-## v2.1.0 (unreleased)
+## v2.1.0 (2026-11-30)
 
 Backward compatible: no new required inputs. Callers on `@v2` get this when `v2` moves; nothing to change.
 
