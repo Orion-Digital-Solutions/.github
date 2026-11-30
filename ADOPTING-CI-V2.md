@@ -236,6 +236,8 @@ Use `sonar-projects` instead of `sonar-project-key`: one entry per SonarCloud pr
 
 - Coverage paths are **relative to `base-dir`**.
 - Optional `"paths"` (glob list) adds shared folders that should also trigger that project.
+- Optional `"exclusions"` (comma-separated globs, relative to `base-dir`) is **added** to the default exclusion list. Use it for colocated tests (`"**/*.spec.ts,**/*.test.*"`) so they are not counted as code. Before v2.1.0 this key was silently ignored.
+- Optional `"project-version"` sets `sonar.projectVersion`. Leave it out to use the `version` in `base-dir`'s `package.json` / `pyproject.toml` (or a single `*.csproj` / `pom.xml`). A version is what makes a "Previous version" New Code definition work.
 - Changes to `.github/workflows/` or a root `sonar-project.properties` trigger every project.
 - Dockerfiles are found automatically. To list them yourself, use `docker-targets` (see the template).
 

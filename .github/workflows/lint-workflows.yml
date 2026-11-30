@@ -11,6 +11,10 @@ name: Lint workflows
 #                    against their action.yml (actionlint skips SHA-pinned
 #                    actions and must ignore `$/`), in workflows and in the
 #                    composite actions under .github/actions/
+#   sonar-steps    - runs the real `run:` scripts of sonarcloud.yml (project
+#                    version, scanner arguments) and ci.yml (plan) against
+#                    fixtures, end to end through the orchestrator's mapping
+#                    (.github/scripts/test_sonar_steps.py)
 #
 # Tool versions and hashes are pinned here; bump them by hand, respecting the
 # 7-day cool-down (see CONTRIBUTING.md, "Releasing the shared workflows").
@@ -167,3 +171,38 @@ jobs:
           python .github/scripts/check_pinned_inputs.py \
             .github/workflows/*.yml workflow-templates/*.yml \
             .github/actions/**/action.yml
+
+  sonar-steps:
+    name: sonar-steps
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 3.12: tomllib for the pyproject.toml cases (the scripts under test
+      # call `python3`, which this puts first on PATH) and the hashed wheel.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Same hashed wheel as pinned-inputs.
+      - name: Install PyYAML
+        run: |
+          set -euo pipefail
+          printf '%s\n' \
+            'pyyaml==6.0.2 --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476' \
+            > "${RUNNER_TEMP}/sonar-steps-requirements.txt"
+          python -m pip install --disable-pip-version-check --no-deps \
+            --only-binary=:all: --require-hashes \
+            -r "${RUNNER_TEMP}/sonar-steps-requirements.txt"
+
+      # jq and bash are preinstalled on ubuntu-latest; under CI the script
+      # fails (instead of skipping cases) when jq is missing.
+      - name: Test SonarCloud step scripts
+        run: python .github/scripts/test_sonar_steps.py

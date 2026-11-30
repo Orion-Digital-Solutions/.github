@@ -75,6 +75,9 @@ jobs:
       # SINGLE project: set the key (orion-digital-solutions_<repository-name>).
       # Remove this line to skip SonarCloud.
       sonar-project-key: orion-digital-solutions_${{ github.event.repository.name }}
+      # sonar.projectVersion is read from package.json / pyproject.toml /
+      # *.csproj / pom.xml. Set it explicitly only if you have none of those:
+      # sonar-project-version: "1.0.0"
       #
       # MONOREPO (multiple SonarCloud projects in one repo): remove
       # sonar-project-key above and use sonar-projects instead — a JSON array,
@@ -85,8 +88,11 @@ jobs:
       # each sub-project's directory so coverage paths (emitted app-relative by
       # your test tools) resolve — sources/coverage are RELATIVE to base-dir.
       # Without it, SonarCloud looks at the repo root and reports 0% coverage.
+      # Optional per element: "exclusions" (globs ADDED to the default list,
+      # e.g. colocated tests) and "project-version" (default: the version in
+      # base-dir's package.json / pyproject.toml / *.csproj / pom.xml).
       # sonar-projects: >-
-      #   [{"key":"orion-digital-solutions_myrepo-web","base-dir":"apps/web","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"web-cov"},
+      #   [{"key":"orion-digital-solutions_myrepo-web","base-dir":"apps/web","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"web-cov","exclusions":"**/*.spec.ts,**/*.test.*"},
       #    {"key":"orion-digital-solutions_myrepo-api","base-dir":"apps/api","sources":"src","node-version":"20","js-coverage-report":"coverage/lcov.info","coverage-artifact":"api-cov"},
       #    {"key":"orion-digital-solutions_myrepo-py","base-dir":"services/py","sources":"src","python-version":"3.12","python-coverage-report":"coverage.xml","coverage-artifact":"py-cov"}]
 

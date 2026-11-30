@@ -17,6 +17,12 @@ name: SonarCloud Analysis (Reusable)
 #      report path via python-coverage-report / js-coverage-report / sonar-extra-args.
 # Coverage is produced by the project repo and handed to CI — CI never runs tests.
 #
+# ── Project version ───────────────────────────────────────────────────────────
+# Every analysis carries sonar.projectVersion when one can be found, so a
+# "Previous version" New Code definition gets a real new-code period: the
+# `project-version` input, else the version in base-dir's package.json /
+# pyproject.toml / *.csproj / pom.xml (step 1b). None found = a notice only.
+#
 # Caller usage:
 #   uses: orion-digital-solutions/.github/.github/workflows/sonarcloud.yml@v2
 #   with:
@@ -64,10 +70,38 @@ on:
         default: "."
 
       exclusions:
-        description: "Glob patterns to exclude from analysis (comma-separated)"
+        description: "Glob patterns to exclude from analysis (comma-separated). Setting it REPLACES this default list; to keep the defaults and add patterns, use additional-exclusions."
         required: false
         type: string
         default: "**/tests/**,**/test/**,**/__tests__/**,**/node_modules/**,**/vendor/**,**/*.min.js,**/migrations/**"
+
+      additional-exclusions:
+        description: >
+          Glob patterns (comma-separated) ADDED to `exclusions`, so the default
+          list is kept without repeating it (e.g. '**/*.spec.ts,**/*.test.*').
+          The CI orchestrator passes a sonar-projects element's "exclusions" here.
+          Entries are trimmed; duplicates are dropped; an entry containing
+          whitespace or a quote fails the scan.
+        required: false
+        type: string
+        default: ""
+
+      # ── Optional — Project Version ────────────────────────────────────────
+      project-version:
+        description: >
+          sonar.projectVersion for this analysis; a "Previous version" New Code
+          definition starts a new period whenever it changes. Blank = detect it
+          from the manifest in base-dir: package.json "version", then
+          pyproject.toml [project].version or [tool.poetry].version, then the
+          <Version> of a single *.csproj, then pom.xml <version>. Not detected
+          when sonar-extra-args or <base-dir>/sonar-project.properties already
+          set sonar.projectVersion. Nothing found = no version sent (a notice,
+          never a failure). Must match ^[0-9A-Za-z._+-]{1,100}$: an invalid
+          value here fails the scan; an invalid detected value is ignored with
+          a warning.
+        required: false
+        type: string
+        default: ""
 
       # ── Optional — Coverage ───────────────────────────────────────────────
       python-coverage-report:
@@ -165,6 +199,192 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ inputs.fetch-depth }}
+
+      # ── 1b. Resolve the project version (sonar.projectVersion) ──────────
+      # Order: the project-version input; else nothing when sonar-extra-args
+      # or <base-dir>/sonar-project.properties already set sonar.projectVersion
+      # (left to them, never overridden); else the first manifest in base-dir
+      # that declares a version: package.json → pyproject.toml → a single
+      # *.csproj → pom.xml. Runs BEFORE setup-python so `python3` is the
+      # runner's own (3.11+ has tomllib); `-I` keeps modules in the checkout
+      # off sys.path. Manifests are read, never executed; a symlinked manifest
+      # is ignored. Every value is untrusted: it is used only if it matches
+      # VERSION_RE (one line, no spaces or quotes, so it stays ONE scanner
+      # argument and ONE $GITHUB_OUTPUT line). An invalid INPUT fails the step;
+      # an invalid DETECTED value only warns, so a manifest that worked before
+      # this feature can never break the scan. Inputs come in via env.
+      - name: Resolve project version
+        id: version
+        shell: bash
+        env:
+          PROJECT_VERSION_INPUT: ${{ inputs.project-version }}
+          BASE_DIR:              ${{ inputs.base-dir }}
+          SONAR_EXTRA_ARGS:      ${{ inputs.sonar-extra-args }}
+        run: |
+          set -uo pipefail
+          VERSION_RE='^[0-9A-Za-z._+-]{1,100}$'
+          valid_version() { local LC_ALL=C; [[ "$1" =~ ${VERSION_RE} ]]; }
+
+          VERSION=""; SOURCE="none"
+          V="${PROJECT_VERSION_INPUT}"
+          while [[ "${V}" == *$'\n' || "${V}" == *$'\r' ]]; do V="${V%?}"; done
+          if [ -n "${V}" ]; then
+            case "${V}" in
+              *$'\n'* | *$'\r'*)
+                echo "::error::Input 'project-version' must not contain a newline or carriage return."
+                exit 1
+                ;;
+            esac
+            if ! valid_version "${V}"; then
+              echo "::error::Input 'project-version' ('${V}') is not a valid version: use 1-100 characters from A-Z a-z 0-9 . _ + -"
+              exit 1
+            fi
+            VERSION="${V}"; SOURCE="input"
+          fi
+
+          # Already set by the caller elsewhere: leave it to the scanner.
+          if [ "${SOURCE}" = "none" ]; then
+            set -f
+            for tok in ${SONAR_EXTRA_ARGS}; do
+              tok="${tok#[\"\']}"
+              case "${tok}" in -Dsonar.projectVersion=*) SOURCE="sonar-extra-args"; break ;; esac
+            done
+            set +f
+          fi
+          DIR="${BASE_DIR:-.}"
+          PROPS="${DIR}/sonar-project.properties"
+          if [ "${SOURCE}" = "none" ] && [ -f "${PROPS}" ] && [ ! -L "${PROPS}" ] \
+             && grep -qE '^[[:space:]]*sonar\.projectVersion[[:space:]]*[=:]' "${PROPS}"; then
+            SOURCE="sonar-project.properties"
+          fi
+
+          # Regular file, not a symlink.
+          is_manifest() { [ -f "$1" ] && [ ! -L "$1" ]; }
+          # $1 = kind (toml|csproj|pom), $2 = file. Prints the version or
+          # nothing; exit 2 = unreadable/unparsable, 3 = no tomllib.
+          py_read() {
+            python3 -I - "$1" "$2" <<'PY'
+          import sys
+          kind, path = sys.argv[1], sys.argv[2]
+          def text(v):
+              return v.strip() if isinstance(v, str) else ""
+          try:
+              if kind == "toml":
+                  try:
+                      import tomllib
+                  except ImportError:
+                      sys.exit(3)
+                  with open(path, "rb") as f:
+                      data = tomllib.load(f)
+                  project = data.get("project")
+                  poetry = (data.get("tool") or {}).get("poetry")
+                  v = text(project.get("version")) if isinstance(project, dict) else ""
+                  if not v and isinstance(poetry, dict):
+                      v = text(poetry.get("version"))
+              else:
+                  # ElementTree resolves no external entities, and the expat
+                  # it uses (2.4.1+) refuses entity-expansion bombs.
+                  import xml.etree.ElementTree as ET
+                  root = ET.parse(path).getroot()
+                  local = lambda el: el.tag.rsplit("}", 1)[-1] if isinstance(el.tag, str) else ""
+                  v = ""
+                  if kind == "csproj":
+                      for group in root:
+                          if local(group) == "PropertyGroup":
+                              for el in group:
+                                  if local(el) == "Version" and text(el.text):
+                                      v = text(el.text)
+                                      break
+                          if v:
+                              break
+                  elif local(root) == "project":
+                      # The project's own <version>, else the inherited <parent><version>.
+                      for el in root:
+                          if local(el) == "version":
+                              v = text(el.text)
+                      if not v:
+                          for el in root:
+                              if local(el) == "parent":
+                                  for sub in el:
+                                      if local(sub) == "version":
+                                          v = text(sub.text)
+          except Exception:
+              sys.exit(2)
+          sys.stdout.write(v)
+          PY
+          }
+
+          # $1 = source label, $2 = candidate. Stops detection either way:
+          # the first manifest that declares a version is the project's.
+          FOUND=false
+          take() {
+            FOUND=true
+            if valid_version "$2"; then
+              VERSION="$2"; SOURCE="$1"
+            else
+              echo "::warning::${1} declares a version that is not usable as sonar.projectVersion (must match ${VERSION_RE}); no version is sent. Set the project-version input instead."
+            fi
+          }
+          # $1 = source label, $2 = kind, $3 = file. Functions end in
+          # `return 0` and use `if`, never a bare `a && b`: the step runs
+          # under `bash -e`, where a function returning non-zero ends it.
+          detect_py() {
+            local out rc
+            if ! command -v python3 >/dev/null 2>&1; then
+              echo "::warning::python3 not found; cannot read ${1}."
+              return 0
+            fi
+            if out="$(py_read "$2" "$3")"; then rc=0; else rc=$?; fi
+            case "${rc}" in
+              0) if [ -n "${out}" ]; then take "$1" "${out}"; fi ;;
+              3) echo "::warning::${1}: the runner's python3 has no tomllib (needs 3.11+); version not read." ;;
+              *) echo "::warning::${1} could not be parsed; version not read from it." ;;
+            esac
+            return 0
+          }
+
+          if [ "${SOURCE}" = "none" ] && is_manifest "${DIR}/package.json"; then
+            # Read via stdin, so a base-dir starting with '-' is never an option.
+            if ! command -v jq >/dev/null 2>&1; then
+              echo "::warning::jq not found; cannot read package.json."
+            elif CAND="$(jq -r 'if type == "object" and (.version | type) == "string" then .version else empty end' < "${DIR}/package.json" 2>/dev/null)"; then
+              if [ -n "${CAND}" ]; then take package.json "${CAND}"; fi
+            else
+              echo "::warning::package.json is not valid JSON; version not read from it."
+            fi
+          fi
+          if [ "${SOURCE}" = "none" ] && [ "${FOUND}" = false ] && is_manifest "${DIR}/pyproject.toml"; then
+            detect_py pyproject.toml toml "${DIR}/pyproject.toml"
+          fi
+          if [ "${SOURCE}" = "none" ] && [ "${FOUND}" = false ]; then
+            shopt -s nullglob
+            CSPROJ=("${DIR}"/*.csproj)
+            shopt -u nullglob
+            if [ "${#CSPROJ[@]}" -eq 1 ] && is_manifest "${CSPROJ[0]}"; then
+              detect_py "$(basename -- "${CSPROJ[0]}")" csproj "${CSPROJ[0]}"
+            elif [ "${#CSPROJ[@]}" -gt 1 ]; then
+              echo "Several *.csproj files in '${DIR}'; not guessing which one holds the version."
+            fi
+          fi
+          if [ "${SOURCE}" = "none" ] && [ "${FOUND}" = false ] && is_manifest "${DIR}/pom.xml"; then
+            detect_py pom.xml pom "${DIR}/pom.xml"
+          fi
+
+          case "${SOURCE}" in
+            none)
+              echo "::notice::No project version found for SonarCloud (no project-version input, and no version in package.json, pyproject.toml, *.csproj or pom.xml under '${DIR}'). The \"Previous version\" New Code period will not advance. Set project-version (orchestrator: sonar-project-version, or \"project-version\" in a sonar-projects element)."
+              ;;
+            sonar-extra-args | sonar-project.properties)
+              echo "SonarCloud project version: set by ${SOURCE} (left unchanged)."
+              ;;
+            *)
+              echo "SonarCloud project version: ${VERSION} (source: ${SOURCE})"
+              ;;
+          esac
+          {
+            echo "version=${VERSION}"
+            echo "source=${SOURCE}"
+          } >> "$GITHUB_OUTPUT"
 
       # ── 2. Optional Runtime Setup ────────────────────────────────────────
       - name: Set up Python ${{ inputs.python-version }}
@@ -460,8 +680,10 @@ jobs:
           PROJECT_KEY:        ${{ inputs.project-key }}
           SONAR_ORGANIZATION: ${{ inputs.sonar-organization }}
           PROJECT_NAME:       ${{ inputs.project-name }}
+          PROJECT_VERSION:    ${{ steps.version.outputs.version }}
           SOURCES:            ${{ inputs.sources }}
           EXCLUSIONS:         ${{ inputs.exclusions }}
+          ADDITIONAL_EXCLUSIONS: ${{ inputs.additional-exclusions }}
           PY_COVERAGE_REPORT: ${{ inputs.python-coverage-report }}
           JS_COVERAGE_REPORT: ${{ inputs.js-coverage-report }}
           SONAR_EXTRA_ARGS:   ${{ inputs.sonar-extra-args }}
@@ -476,7 +698,7 @@ jobs:
             printf -v "$1" '%s' "$v"
           }
           for var in PROJECT_KEY SONAR_ORGANIZATION PROJECT_NAME SOURCES EXCLUSIONS \
-                     PY_COVERAGE_REPORT JS_COVERAGE_REPORT SONAR_EXTRA_ARGS; do
+                     ADDITIONAL_EXCLUSIONS PY_COVERAGE_REPORT JS_COVERAGE_REPORT SONAR_EXTRA_ARGS; do
             trim_trailing_newlines "$var"
           done
           require_single_line() {  # $1 = input name, $2 = value
@@ -492,9 +714,41 @@ jobs:
           require_single_line project-name           "${PROJECT_NAME}"
           require_single_line sources                "${SOURCES}"
           require_single_line exclusions             "${EXCLUSIONS}"
+          require_single_line additional-exclusions  "${ADDITIONAL_EXCLUSIONS}"
           require_single_line python-coverage-report "${PY_COVERAGE_REPORT}"
           require_single_line js-coverage-report     "${JS_COVERAGE_REPORT}"
           require_single_line sonar-extra-args       "${SONAR_EXTRA_ARGS}"
+
+          # Validated again here (step 1b already did): this value becomes one
+          # scanner argument, so it must never carry a space or a quote.
+          if [ -n "${PROJECT_VERSION}" ]; then
+            VERSION_RE='^[0-9A-Za-z._+-]{1,100}$'
+            if ! (LC_ALL=C; [[ "${PROJECT_VERSION}" =~ ${VERSION_RE} ]]); then
+              echo "::error::Resolved project version is not a valid version (must match ${VERSION_RE})."
+              exit 1
+            fi
+          fi
+
+          # exclusions + additional-exclusions → ONE comma list: entries are
+          # trimmed, empty and repeated entries dropped. The list is a single
+          # scanner argument, and the scan action splits `args` on whitespace
+          # and treats quotes specially, so an entry with whitespace or a quote
+          # is refused (it would otherwise become extra scanner arguments).
+          MERGED_EXCLUSIONS=""
+          IFS=',' read -r -a EXCL_PARTS <<< "${EXCLUSIONS},${ADDITIONAL_EXCLUSIONS}"
+          for e in "${EXCL_PARTS[@]}"; do
+            e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"
+            [ -z "${e}" ] && continue
+            case "${e}" in
+              *[[:space:]]* | *\"* | *\'*)
+                echo "::error::Exclusion pattern '${e}' contains whitespace or a quote (from 'exclusions' or 'additional-exclusions'). Use '*' or '?' in place of a space."
+                exit 1
+                ;;
+            esac
+            # Quoted, so the glob characters in ${e} match literally.
+            case ",${MERGED_EXCLUSIONS}," in *",${e},"*) continue ;; esac
+            MERGED_EXCLUSIONS="${MERGED_EXCLUSIONS:+${MERGED_EXCLUSIONS},}${e}"
+          done
 
           EXTRA_ARGS=""
 
@@ -518,12 +772,18 @@ jobs:
             EXTRA_ARGS+="\"-Dsonar.projectName=${PROJECT_NAME}\" "
           fi
 
+          # From step 1b (input or manifest). Before sonar-extra-args, so a
+          # caller can still override it there.
+          if [ -n "${PROJECT_VERSION}" ]; then
+            EXTRA_ARGS+="-Dsonar.projectVersion=${PROJECT_VERSION} "
+          fi
+
           # Monorepo base dir (sonar.projectBaseDir) is passed via the scan action's
           # `projectBaseDir` input (step 4) — sources/exclusions/coverage paths below
           # are interpreted relative to it. Defaults to the repo root.
 
           EXTRA_ARGS+="-Dsonar.sources=${SOURCES} "
-          EXTRA_ARGS+="-Dsonar.exclusions=${EXCLUSIONS} "
+          EXTRA_ARGS+="-Dsonar.exclusions=${MERGED_EXCLUSIONS} "
 
           if [ -n "${PY_COVERAGE_REPORT}" ]; then
             EXTRA_ARGS+="-Dsonar.python.coverage.reportPaths=${PY_COVERAGE_REPORT} "
@@ -551,6 +811,7 @@ jobs:
             EXTRA_ARGS+="${SONAR_EXTRA_ARGS} "
           fi
 
+          echo "Scanner arguments: ${EXTRA_ARGS}"
           echo "extra_args=${EXTRA_ARGS}" >> "$GITHUB_OUTPUT"
 
       # ── 4. SonarCloud Scan ───────────────────────────────────────────────
