@@ -281,7 +281,7 @@ runs:
     - name: Upload Trivy SARIF
       if: ${{ !cancelled() && steps.trivy.outputs.sarif != '' && steps.sarif-preflight.outputs.available == 'true' }}
       continue-on-error: true
-      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
       with:
         sarif_file: ${{ steps.trivy.outputs.sarif }}
         category: trivy-container${{ steps.prepare.outputs.suffix }}
@@ -333,7 +333,7 @@ runs:
     - name: Upload Grype SARIF
       if: ${{ !cancelled() && steps.grype.outcome != 'skipped' && steps.grype.outputs.sarif != '' && steps.sarif-preflight.outputs.available == 'true' }}
       continue-on-error: true
-      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
       with:
         sarif_file: ${{ steps.grype.outputs.sarif }}
         category: grype-container${{ steps.prepare.outputs.suffix }}
