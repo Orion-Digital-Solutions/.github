@@ -281,7 +281,7 @@ runs:
     - name: Upload Trivy SARIF
       if: ${{ !cancelled() && steps.trivy.outputs.sarif != '' && steps.sarif-preflight.outputs.available == 'true' }}
       continue-on-error: true
-      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: ${{ steps.trivy.outputs.sarif }}
         category: trivy-container${{ steps.prepare.outputs.suffix }}
@@ -321,7 +321,7 @@ runs:
       id: grype
       if: steps.grype-cutoff.outcome == 'success'
       continue-on-error: true
-      uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+      uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
       with:
         image: ${{ inputs.image-name }}
         fail-build: true
@@ -333,7 +333,7 @@ runs:
     - name: Upload Grype SARIF
       if: ${{ !cancelled() && steps.grype.outcome != 'skipped' && steps.grype.outputs.sarif != '' && steps.sarif-preflight.outputs.available == 'true' }}
       continue-on-error: true
-      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
       with:
         sarif_file: ${{ steps.grype.outputs.sarif }}
         category: grype-container${{ steps.prepare.outputs.suffix }}
@@ -346,7 +346,7 @@ runs:
       id: sbom-spdx
       if: steps.ready.outputs.ok == 'true' && inputs.sbom-enable == 'true'
       continue-on-error: true
-      uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
         image: ${{ inputs.image-name }}
         format: spdx-json
@@ -359,7 +359,7 @@ runs:
       id: sbom-cdx
       if: ${{ !cancelled() && steps.ready.outputs.ok == 'true' && inputs.sbom-enable == 'true' }}
       continue-on-error: true
-      uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       with:
         image: ${{ inputs.image-name }}
         format: cyclonedx-json
