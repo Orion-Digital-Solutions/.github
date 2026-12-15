@@ -43,11 +43,11 @@ Why it is required:
 
 | Shared workflow | `permissions:` block |
 |---|---|
-| `ci.yml` (orchestrator) | `contents: write`, `pull-requests: write`, `security-events: write`, `actions: read`, `id-token: write`, `attestations: write` |
+| `ci.yml` (orchestrator) | `contents: write`, `pull-requests: write`, `security-events: write`, `actions: read`, `packages: read` (v3), `id-token: write`, `attestations: write` |
 | `docker-lint.yml` | `contents: write`, `security-events: write`, `actions: read`, `id-token: write`, `attestations: write` |
 | `sbom.yml` | `contents: write`, `id-token: write`, `attestations: write` |
 | `release-please.yml` | `contents: write`, `pull-requests: write` |
-| `license-compliance.yml` | `contents: read`, `security-events: write`, `actions: read` |
+| `license-compliance.yml` | `contents: read`, `security-events: write`, `actions: read`, `packages: read` (v3) |
 | `secret-scanning.yml` | `contents: read` |
 | `sonarcloud.yml` | `contents: read` |
 | `label-sync.yml` | `contents: read`, `issues: write` |
@@ -61,6 +61,7 @@ permissions:
   pull-requests: write
   security-events: write
   actions: read
+  packages: read
   id-token: write
   attestations: write
 ```
@@ -71,12 +72,12 @@ permissions:
 
 | Shared workflow | Secrets to pass |
 |---|---|
-| `ci.yml` | `SONAR_TOKEN`, `SONAR_ISSUE_RETRIEVAL`, `GITLEAKS_LICENSE`, `AZURE_NPM_TOKEN`; optional `RELEASE_APP_PRIVATE_KEY` (with `release-app-id`); optional `PACKAGES_TOKEN` (when `license-install-command` installs private packages) |
+| `ci.yml` | `SONAR_TOKEN`, `SONAR_ISSUE_RETRIEVAL`, `GITLEAKS_LICENSE`, `AZURE_NPM_TOKEN`; optional `RELEASE_APP_PRIVATE_KEY` (with `release-app-id`); optional `PACKAGES_TOKEN` (only for private packages the repository's own token cannot read) |
 | `docker-lint.yml` | `AZURE_NPM_TOKEN` (used only when building an image that pulls private npm packages) |
 | `secret-scanning.yml` | `GITLEAKS_LICENSE` (optional) |
 | `sonarcloud.yml` | `SONAR_TOKEN` |
 | `release-please.yml` | none; optional `RELEASE_APP_PRIVATE_KEY` (with `app-id`) |
-| `license-compliance.yml` | none; optional `PACKAGES_TOKEN` (when `install-command` installs private packages) |
+| `license-compliance.yml` | none; optional `PACKAGES_TOKEN` (only for private packages the repository's own token cannot read) |
 | `sbom.yml`, `label-sync.yml`, `stale.yml` | none: delete the `secrets:` line |
 
 For the orchestrator, copy-paste:
@@ -161,6 +162,18 @@ uses: orion-digital-solutions/.github/.github/workflows/ci.yml@<full 40-characte
 Questions or a failing migration: open an issue in this repository.
 
 ---
+
+# Migrating from v2 to v3
+
+> v3 is released (`v3.0.0`, moving tag `v3`). `@v2` stays available but receives no new features.
+
+v3 has one breaking change: the licence job (`Fast checks` in `ci.yml`, `OSS License Compliance` in `license-compliance.yml`) requests `packages: read`, so the licence install command can read private GitHub Packages with your repository's own token. No PAT needed.
+
+1. **Add `packages: read`** to the `permissions:` block of the file that calls `ci.yml` or `license-compliance.yml`. Without it the run fails before any job starts. Other shared workflows don't need it, but `@v3` works for them unchanged.
+2. **`@v2` → `@v3`** on every `uses: orion-digital-solutions/.github/.github/workflows/<file>.yml@v2`. Check names are unchanged.
+3. **`PACKAGES_TOKEN`:** remove it if you passed `${{ secrets.GITHUB_TOKEN }}` (v2.2.0 workaround that could not work); keep it only for a PAT that reads packages your repository's token cannot.
+
+If Dependabot opens a PR bumping `@v2` to `@v3`, do step 1 in the same PR before merging.
 
 # Migrating from v1 to v2
 

@@ -9,7 +9,7 @@ This is the **central engineering standards repository** for the Orion Digital S
 
 > If you are a developer adding CI to a new repository, jump straight to [Quick Start](#quick-start--adding-ci-to-a-new-repository).
 >
-> Already calling the shared workflows at `@main` or `@v1`? Follow [MIGRATION.md](MIGRATION.md) to move to `@v2`.
+> Already calling the shared workflows at `@main` or `@v1`? Follow [MIGRATION.md](MIGRATION.md) to move to `@v3`. On `@v2`? See [Migrating from v2 to v3](MIGRATION.md#migrating-from-v2-to-v3).
 
 ---
 
@@ -28,7 +28,7 @@ This is the **central engineering standards repository** for the Orion Digital S
 - [Commit Message Convention](#commit-message-convention)
 - [Overriding Org Defaults](#overriding-org-defaults)
 - [Updating This Repository](#updating-this-repository)
-- [Migrating to `@v2` (from `@main` or `@v1`)](MIGRATION.md)
+- [Migrating to `@v3` (from `@main`, `@v1` or `@v2`)](MIGRATION.md)
 
 ---
 
@@ -75,7 +75,7 @@ This is the **central engineering standards repository** for the Orion Digital S
 │   └── codeql-analysis.yml + .json     GitHub CodeQL static analysis
 │
 ├── CHANGELOG.md                        Release notes for the shared workflows (from v2.1.0)
-├── MIGRATION.md                        Moving a caller from @main / @v1 to @v2
+├── MIGRATION.md                        Moving a caller from @main / @v1 / @v2 to @v3
 ├── ROADMAP.md                          CI/CD roadmap for the shared workflows
 ├── CODE_OF_CONDUCT.md                  Community standards (org-wide default)
 ├── CONTRIBUTING.md                     Contribution guidelines (org-wide default)
@@ -118,13 +118,14 @@ permissions:
   pull-requests: write
   security-events: write
   actions: read
+  packages: read
   id-token: write
   attestations: write
 
 jobs:
   ci:
     name: Orion CI
-    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
     with:
       sonar-project-key: orion-digital-solutions_YOUR-REPO-NAME   # ← change this
       release-type: python                                          # ← change or remove
@@ -139,7 +140,7 @@ Replace `YOUR-REPO-NAME` with your GitHub repository name (lowercase, hyphens). 
 
 Keep the `permissions:` block and pass secrets by name as shown — do **not** use `secrets: inherit`, which hands every org secret to the shared workflows. A secret that is not set at org or repo level is simply passed as empty.
 
-Reference the shared workflows at **`@v2`**, the moving tag for the latest `v2.x.y` release, and make **`Orion CI / CI gate`** the only required status check from the orchestrator. To choose when you upgrade, pin `@v2.0.0` (or any `vX.Y.Z`) or a full commit SHA instead. `@v1` remains available but receives no new features. Do not use `@main`: it changes on every merge, before a release has been tested. See [How callers pin](CONTRIBUTING.md#how-callers-pin).
+Reference the shared workflows at **`@v3`**, the moving tag for the latest `v3.x.y` release, and make **`Orion CI / CI gate`** the only required status check from the orchestrator. To choose when you upgrade, pin `@v3.0.0` (or any `vX.Y.Z`) or a full commit SHA instead. `@v2` and `@v1` remain available but receive no new features. Do not use `@main`: it changes on every merge, before a release has been tested. See [How callers pin](CONTRIBUTING.md#how-callers-pin).
 
 ### Step 2 — Set your release type
 
@@ -196,7 +197,7 @@ You may use two physically different tokens in SonarCloud (best for least privil
 |--------|----------|-------------|
 | `GITLEAKS_LICENSE` | No | Gitleaks Pro license key. Unlocks additional secret detection rules. Leave unset to use the free ruleset. |
 | `AZURE_NPM_TOKEN` | No | Read-only token for the private Azure Artifacts npm feed. Passed to the Docker image build as a BuildKit secret, only when the build pulls private npm packages. |
-| `PACKAGES_TOKEN` | No | Read-only package-registry token (for GitHub Packages: `read:packages`). Exported as `NODE_AUTH_TOKEN` to `license-install-command` (`install-command` in `license-compliance.yml`) and to nothing else. Pass it only when that command installs private packages. See "Private packages" under [License compliance only](#license-compliance-only). |
+| `PACKAGES_TOKEN` | No | Rarely needed. The licence install command (`license-install-command`, or `install-command` in `license-compliance.yml`) already gets the job's own token (`packages: read`) as `NODE_AUTH_TOKEN`. Pass a read-only token here only for private packages or registries that token cannot read; it then replaces the job token. See "Private packages" under [License compliance only](#license-compliance-only). |
 | `RELEASE_APP_PRIVATE_KEY` | No | Private key (PEM) of a GitHub App used to mint the Release Please token, together with the `release-app-id` input (`app-id` when calling `release-please.yml` directly). Release PRs and releases created with the default `GITHUB_TOKEN` do not trigger other workflows; with the App they do. If either the key or the App ID is missing, Release Please falls back to `GITHUB_TOKEN`. The App needs Contents, Pull requests and Issues set to Read and write. |
 
 ### Workflow permissions
@@ -219,7 +220,7 @@ Do **not** grant "Read and write" org-wide. Instead, every workflow declares the
 
 ### The Orchestrator — `ci.yml` (recommended)
 
-The orchestrator is the **recommended way** to adopt CI. One file in your repo calls all pipelines. Fixes and compatible features reach every repo that calls `@v2` when the `v2` tag is moved to a new release — no changes needed in individual repos. Breaking changes go to a new major tag (`v3`) that you adopt deliberately. The orchestrator calls its child workflows by **relative path** (`./.github/workflows/<file>.yml`), so they always come from the same commit as the `ci.yml` your repo references.
+The orchestrator is the **recommended way** to adopt CI. One file in your repo calls all pipelines. Fixes and compatible features reach every repo that calls `@v3` when the `v3` tag is moved to a new release — no changes needed in individual repos. Breaking changes go to a new major tag (`v4`) that you adopt deliberately. The orchestrator calls its child workflows by **relative path** (`./.github/workflows/<file>.yml`), so they always come from the same commit as the `ci.yml` your repo references.
 
 #### Execution model
 
@@ -260,7 +261,7 @@ Phase 1 wall-clock time is driven by the slowest of the scans plus Docker (when 
 ### Orchestrator Input Reference
 
 ```yaml
-uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
 with:
   # ── SonarCloud (single project) ────────────────────────────────────────
   sonar-project-key: ""              # Single-project scan.
@@ -441,7 +442,7 @@ permissions:
 
 jobs:
   secrets:
-    uses: orion-digital-solutions/.github/.github/workflows/secret-scanning.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/secret-scanning.yml@v3
     with:
       full-scan: false               # true = full history, false = delta (default)
       gitleaks-version: "v8.30.1"   # optional — pin a specific version
@@ -465,7 +466,7 @@ permissions:
 
 jobs:
   docker:
-    uses: orion-digital-solutions/.github/.github/workflows/docker-lint.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/docker-lint.yml@v3
     with:
       dockerfile: Dockerfile
       image-name: myapp:ci
@@ -487,7 +488,7 @@ permissions:
 
 jobs:
   sonar:
-    uses: orion-digital-solutions/.github/.github/workflows/sonarcloud.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/sonarcloud.yml@v3
     with:
       project-key: orion-digital-solutions_my-repo   # required
       python-version: "3.11"                          # optional
@@ -509,10 +510,11 @@ permissions:
   contents: read
   security-events: write
   actions: read
+  packages: read
 
 jobs:
   license:
-    uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v3
     with:
       forbidden-licenses: "GPL-2.0,GPL-3.0,AGPL-3.0"   # optional override; blank = default list
       install-command: "npm ci --omit=dev --ignore-scripts"   # optional, see below
@@ -532,14 +534,14 @@ With default inputs, findings are also sent to the repository **Security → Cod
 
 Pipenv, Poetry and uv lock files get no licence data from Trivy at all.
 
-**Private packages.** If the install command pulls private npm packages (for example from GitHub Packages), pass the optional `PACKAGES_TOKEN` secret, holding a read-only token. The shared workflow exports it as `NODE_AUTH_TOKEN` to the install command only. Your repository's `.npmrc` must read it from there:
+**Private packages.** The install command gets the job's own token as `NODE_AUTH_TOKEN` (v3: the licence job requests `packages: read`, so your `permissions:` block must grant it). That token reads GitHub Packages published from your repository, or whose package settings give your repository access under **Manage Actions access**. For anything else, pass a read-only token in the optional `PACKAGES_TOKEN` secret instead (for GitHub Packages, a classic PAT with `read:packages`). Your repository's `.npmrc` must read the token from `NODE_AUTH_TOKEN`:
 
 ```ini
 @your-scope:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
-`install-command` is your own code, so this hands your token to your own command, nothing more. The secret and dependency verdicts are recorded before the command runs, so it cannot change them.
+`install-command` is your own code, so this hands your repository's token to your own command, nothing more. The secret and dependency verdicts are recorded before the command runs, so it cannot change them.
 
 #### SBOM generation only
 
@@ -553,7 +555,7 @@ permissions:
 
 jobs:
   sbom:
-    uses: orion-digital-solutions/.github/.github/workflows/sbom.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/sbom.yml@v3
     with:
       attach-to-release: true   # attach to GitHub Release assets (default)
       attest: false             # sign with Sigstore (optional)
@@ -570,7 +572,7 @@ permissions:
 
 jobs:
   release:
-    uses: orion-digital-solutions/.github/.github/workflows/release-please.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/release-please.yml@v3
     with:
       release-type: python    # required (or manifest-mode: true)
       app-id: ${{ vars.RELEASE_APP_ID }}   # optional — GitHub App token
@@ -591,7 +593,7 @@ permissions:
 
 jobs:
   release:
-    uses: orion-digital-solutions/.github/.github/workflows/release-please.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/release-please.yml@v3
     with:
       release-type: python
 
@@ -763,7 +765,7 @@ Every input to the orchestrator and individual workflows has a documented defaul
 
 ```yaml
 # Override the forbidden license list for a repo with specific requirements
-uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
 with:
   sonar-project-key: orion-digital-solutions_my-repo
   forbidden-licenses: "GPL-3.0,AGPL-3.0"   # narrower than the org default
@@ -824,7 +826,7 @@ Secret scanning, licence compliance and Dockerfile lint need no secrets and run 
 
 ## Updating This Repository
 
-Callers reference a release tag (`@v2`), so a merge to `main` does not reach them by itself: a change reaches every `@v2` caller on its next run once the `v2` tag is moved to a release that contains it. Callers still on `@main` (see [MIGRATION.md](MIGRATION.md)) pick up every merge immediately.
+Callers reference a release tag (`@v3`), so a merge to `main` does not reach them by itself: a change reaches every `@v3` caller on its next run once the `v3` tag is moved to a release that contains it. Callers still on `@main` (see [MIGRATION.md](MIGRATION.md)) pick up every merge immediately.
 
 ### To update a pipeline org-wide
 

@@ -9,12 +9,13 @@ name: Orion CI Orchestrator (Reusable)
 #   jobs:
 #     ci:
 #       name: Orion CI             # part of the required check name: keep it
-#       uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+#       uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
 #       permissions:               # union of what the jobs below request
 #         contents: write          # release-please, SBOM / container SBOM release assets
 #         pull-requests: write     # release-please Release PR
 #         security-events: write   # SARIF upload (secret, dependency, licence, Docker lint, image scan)
 #         actions: read            # SARIF upload on private repos
+#         packages: read           # licence install-command: private packages on GitHub Packages (v3)
 #         id-token: write          # SBOM attestation (sbom.yml)
 #         attestations: write      # SBOM attestation (sbom.yml)
 #       with:
@@ -24,7 +25,7 @@ name: Orion CI Orchestrator (Reusable)
 #         SONAR_ISSUE_RETRIEVAL: ${{ secrets.SONAR_ISSUE_RETRIEVAL }}
 #         GITLEAKS_LICENSE:      ${{ secrets.GITLEAKS_LICENSE }}
 #         AZURE_NPM_TOKEN:       ${{ secrets.AZURE_NPM_TOKEN }}
-#         PACKAGES_TOKEN:        ${{ secrets.PACKAGES_TOKEN }}   # only if license-install-command needs private packages
+#         PACKAGES_TOKEN:        ${{ secrets.PACKAGES_TOKEN }}   # rarely: only for packages this repo's own token cannot read
 #
 #   Monorepo (multiple Sonar projects / Dockerfiles in one repo): pass the list
 #   inputs `sonar-projects` and/or `docker-targets` instead of the scalars.
@@ -367,7 +368,7 @@ on:
         description: "Read-only npm registry token mounted as a BuildKit secret when docker-build-image is true"
         required: false
       PACKAGES_TOKEN:
-        description: "Read-only package-registry token (e.g. read:packages for private npm packages on GitHub Packages), exported to license-install-command only, as NODE_AUTH_TOKEN"
+        description: "Read-only package-registry token, exported to license-install-command only, as NODE_AUTH_TOKEN. Default: the fast-checks job's own token (packages: read), which reads GitHub Packages this repository has access to. Set only for packages or registries that token cannot read."
         required: false
       RELEASE_APP_PRIVATE_KEY:
         description: "Private key of the GitHub App named by release-app-id (mints the Release Please token)"
@@ -396,6 +397,7 @@ jobs:
       contents: read           # checkout
       security-events: write   # secret, dependency and licence SARIF upload
       actions: read            # SARIF upload reads workflow run metadata (private repos)
+      packages: read           # licence install-command: private packages (GitHub Packages)
     outputs:
       sonar-projects: ${{ steps.plan.outputs.sonar-projects }}
       sonar-count:    ${{ steps.plan.outputs.sonar-count }}
@@ -792,7 +794,8 @@ jobs:
         with:
           forbidden-licenses: ${{ inputs.forbidden-licenses }}
           install-command: ${{ inputs.license-install-command }}
-          registry-token: ${{ secrets.PACKAGES_TOKEN }}
+          # This job's token (packages: read) unless the caller passes its own.
+          registry-token: ${{ secrets.PACKAGES_TOKEN || github.token }}
           fail-on-findings: "false"
 
       # The gate re-checks the results from the job outputs, which caller
