@@ -71,12 +71,13 @@ permissions:
 
 | Shared workflow | Secrets to pass |
 |---|---|
-| `ci.yml` | `SONAR_TOKEN`, `SONAR_ISSUE_RETRIEVAL`, `GITLEAKS_LICENSE`, `AZURE_NPM_TOKEN`; optional `RELEASE_APP_PRIVATE_KEY` (with `release-app-id`) |
+| `ci.yml` | `SONAR_TOKEN`, `SONAR_ISSUE_RETRIEVAL`, `GITLEAKS_LICENSE`, `AZURE_NPM_TOKEN`; optional `RELEASE_APP_PRIVATE_KEY` (with `release-app-id`); optional `PACKAGES_TOKEN` (when `license-install-command` installs private packages) |
 | `docker-lint.yml` | `AZURE_NPM_TOKEN` (used only when building an image that pulls private npm packages) |
 | `secret-scanning.yml` | `GITLEAKS_LICENSE` (optional) |
 | `sonarcloud.yml` | `SONAR_TOKEN` |
 | `release-please.yml` | none; optional `RELEASE_APP_PRIVATE_KEY` (with `app-id`) |
-| `license-compliance.yml`, `sbom.yml`, `label-sync.yml`, `stale.yml` | none: delete the `secrets:` line |
+| `license-compliance.yml` | none; optional `PACKAGES_TOKEN` (when `install-command` installs private packages) |
+| `sbom.yml`, `label-sync.yml`, `stale.yml` | none: delete the `secrets:` line |
 
 For the orchestrator, copy-paste:
 

@@ -74,6 +74,11 @@ inputs:
     required: false
     default: ""
 
+  registry-token:
+    description: "Optional read-only package-registry token, exported to install-command (and only to it) as NODE_AUTH_TOKEN, e.g. for private npm packages on GitHub Packages. Blank (default): NODE_AUTH_TOKEN is not set."
+    required: false
+    default: ""
+
   upload-sarif:
     description: "Upload SARIF results to GitHub Security tab. 'true' or 'false'."
     required: false
@@ -118,12 +123,19 @@ runs:
       shell: bash
       env:
         INSTALL_COMMAND: ${{ inputs.install-command }}
+        REGISTRY_TOKEN:  ${{ inputs.registry-token }}
       run: |
         if [ -z "${INSTALL_COMMAND//[[:space:]]/}" ]; then
           echo "::warning::No install-command set: licences for pip, pnpm, Yarn and Go dependencies cannot be read from lock files alone, so the licence gate may pass without checking them. Set install-command to install production dependencies before the scan."
           exit 0
         fi
-        bash -c "${INSTALL_COMMAND}"
+        # The registry token reaches install-command only, and only when set:
+        # an empty NODE_AUTH_TOKEN would override one the caller exported.
+        if [ -n "${REGISTRY_TOKEN}" ]; then
+          NODE_AUTH_TOKEN="${REGISTRY_TOKEN}" bash -c "${INSTALL_COMMAND}"
+        else
+          bash -c "${INSTALL_COMMAND}"
+        fi
 
     # ── Build Trivy config from inputs ───────────────────────────────────────
     # Lists are split on commas (or newlines), trimmed, and blank entries
