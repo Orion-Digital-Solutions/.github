@@ -435,7 +435,7 @@ jobs:
 
       - name: Set up Node.js ${{ steps.node.outputs.version }}
         if: steps.node.outputs.version != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ steps.node.outputs.version }}
           # This workflow never runs `npm ci`/`npm install` (the SonarCloud scanner
@@ -819,7 +819,7 @@ jobs:
       # sonarcloud-github-action. It runs the scanner directly on the runner, so
       # the Node.js set up above is visible to the JS/TS analyzer.
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
