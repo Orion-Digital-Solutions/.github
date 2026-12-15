@@ -7,11 +7,12 @@ name: License Compliance (Reusable)
 #     contents: read
 #     security-events: write
 #     actions: read
-#   uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v2
+#     packages: read      # install-command: private packages on GitHub Packages (v3)
+#   uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v3
 #   with:
 #     forbidden-licenses: "GPL-2.0,GPL-3.0,AGPL-3.0"
 #     install-command: "npm ci --omit=dev --ignore-scripts"
-#   secrets:                                  # optional, only for private packages
+#   secrets:              # rarely: only for packages this repo's own token cannot read
 #     PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
 #
 # ── Where Trivy reads licences from (fs scan) ────────────────────────────────
@@ -102,7 +103,7 @@ on:
 
     secrets:
       PACKAGES_TOKEN:
-        description: "Read-only package-registry token (e.g. read:packages for private npm packages on GitHub Packages), exported to install-command only, as NODE_AUTH_TOKEN"
+        description: "Read-only package-registry token, exported to install-command only, as NODE_AUTH_TOKEN. Default: the job's own token (packages: read), which reads GitHub Packages this repository has access to. Set only for packages or registries that token cannot read."
         required: false
 
 # Default for any job without its own block: read-only.
@@ -115,11 +116,13 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 30
     # security-events: write to upload SARIF to code scanning; actions: read
-    # lets upload-sarif read workflow run metadata (needed on private repos).
+    # lets upload-sarif read workflow run metadata (needed on private repos);
+    # packages: read lets install-command read private GitHub Packages.
     permissions:
       contents: read
       security-events: write
       actions: read
+      packages: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -137,5 +140,5 @@ jobs:
           scan-path:          ${{ inputs.scan-path }}
           severity:           ${{ inputs.severity }}
           install-command:    ${{ inputs.install-command }}
-          registry-token:     ${{ secrets.PACKAGES_TOKEN }}
+          registry-token:     ${{ secrets.PACKAGES_TOKEN || github.token }}
           upload-sarif:       ${{ inputs.upload-sarif }}

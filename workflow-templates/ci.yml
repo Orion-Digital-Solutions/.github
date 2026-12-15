@@ -48,6 +48,7 @@ permissions:
   pull-requests: write
   security-events: write
   actions: read
+  packages: read
   id-token: write
   attestations: write
 
@@ -55,10 +56,10 @@ jobs:
   ci:
     name: Orion CI
     # Keep the job id `ci` and `name: Orion CI`: the required status check is
-    # "Orion CI / CI gate". @v2 follows the latest v2.x.y release; for full
-    # control pin @v2.0.0 or a commit SHA. Never @main: it changes before a
+    # "Orion CI / CI gate". @v3 follows the latest v3.x.y release; for full
+    # control pin @v3.0.0 or a commit SHA. Never @main: it changes before a
     # release is tested.
-    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
     with:
       # ── Release ─────────────────────────────────────────────────────────
       # SINGLE-package repo: set release-type. Options: python, node, java,
@@ -173,5 +174,5 @@ jobs:
       SONAR_ISSUE_RETRIEVAL: ${{ secrets.SONAR_ISSUE_RETRIEVAL }}
       GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
       AZURE_NPM_TOKEN: ${{ secrets.AZURE_NPM_TOKEN }}
-      # PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}   # read-only; only if license-install-command installs private packages
+      # PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}   # rarely: only for private packages this repo's own token cannot read
       # RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}   # with release-app-id

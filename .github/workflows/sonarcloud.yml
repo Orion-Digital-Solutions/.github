@@ -24,7 +24,7 @@ name: SonarCloud Analysis (Reusable)
 # pyproject.toml / *.csproj / pom.xml (step 1b). None found = a notice only.
 #
 # Caller usage:
-#   uses: orion-digital-solutions/.github/.github/workflows/sonarcloud.yml@v2
+#   uses: orion-digital-solutions/.github/.github/workflows/sonarcloud.yml@v3
 #   with:
 #     project-key: orion-digital-solutions_my-repo
 #   secrets: inherit

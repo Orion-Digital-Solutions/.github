@@ -16,11 +16,12 @@ permissions:
   contents: read
   security-events: write
   actions: read
+  packages: read
 
 jobs:
   license-check:
     name: License Compliance
-    uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/license-compliance.yml@v3
     # Uncomment `with:` together with any option below. An empty `with:` is invalid.
     # with:
       # Default forbidden list covers copyleft licenses (GPL, AGPL, LGPL).
@@ -34,7 +35,8 @@ jobs:
       # lock files don't carry (pip, pnpm, Yarn, Go). See the shared workflow.
       # install-command: "npm ci --omit=dev"
     #
-    # Only if install-command installs private packages: a read-only registry
-    # token, exported to install-command as NODE_AUTH_TOKEN.
+    # Rarely needed: install-command already gets this repo's own token
+    # (packages: read) as NODE_AUTH_TOKEN. Pass a read-only token only for
+    # private packages or registries that token cannot read.
     # secrets:
     #   PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}

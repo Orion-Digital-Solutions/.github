@@ -8,7 +8,7 @@
 
 ## TL;DR
 
-1. Your repository has **one** CI file, `.github/workflows/ci.yml`, that calls `orion-digital-solutions/.github/.github/workflows/ci.yml@v2`.
+1. Your repository has **one** CI file, `.github/workflows/ci.yml`, that calls `orion-digital-solutions/.github/.github/workflows/ci.yml@v3`.
 2. That file declares a `permissions:` block and passes **named secrets**, never `secrets: inherit`.
 3. Your branch protection requires **exactly one** check from the shared CI: **`Orion CI / CI gate`**.
 
@@ -36,7 +36,7 @@ Pick one:
 - **GitHub UI:** repository → **Actions** → **New workflow** → section **"By Orion Digital Solutions"** → **Orion CI** → **Configure**.
 - **Copy the template:** save [`workflow-templates/ci.yml`](https://github.com/Orion-Digital-Solutions/.github/blob/main/workflow-templates/ci.yml) as `.github/workflows/ci.yml` in your repository.
 
-The template already uses `@v2`, the right triggers, the `permissions:` block and named secrets.
+The template already uses `@v3`, the right triggers, the `permissions:` block and named secrets.
 
 ### A2. Edit the values marked in the template
 
@@ -68,10 +68,10 @@ Open `.github/workflows/ci.yml` (or whichever file calls the shared CI) and make
 jobs:
   ci:                       # keep this job id
     name: Orion CI          # keep this name: it is part of the check name
-    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
 ```
 
-Replace `@main`, `@v1`, `@v1.0.0`, `@v1.0.1` or a SHA with `@v2`.
+Replace `@main`, `@v1`, `@v2` (or any `v1.x.y` / `v2.x.y`) or a SHA with `@v3`. Coming from `@v2`, also add `packages: read` to the `permissions:` block (B2).
 
 ### B2. Declare permissions (top level of the file)
 
@@ -81,6 +81,7 @@ permissions:
   pull-requests: write
   security-events: write
   actions: read
+  packages: read
   id-token: write
   attestations: write
 ```
@@ -208,7 +209,7 @@ jobs:
   ci:
     name: Orion CI
     needs: [test]
-    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v2
+    uses: orion-digital-solutions/.github/.github/workflows/ci.yml@v3
     with:
       sonar-project-key: orion-digital-solutions_${{ github.event.repository.name }}
       sonar-coverage-artifact: coverage-reports
@@ -243,7 +244,7 @@ Use `sonar-projects` instead of `sonar-project-key`: one entry per SonarCloud pr
 
 ## Calling individual workflows instead of the orchestrator
 
-If you call `secret-scanning.yml`, `license-compliance.yml`, `docker-lint.yml`, `sonarcloud.yml`, `sbom.yml`, `label-sync.yml` or `stale.yml` directly, change `@main`/`@v1` to `@v2`. Copy the `permissions:` and `secrets:` blocks from the matching file in [`workflow-templates/`](https://github.com/Orion-Digital-Solutions/.github/tree/main/workflow-templates). Their inputs are unchanged.
+If you call `secret-scanning.yml`, `license-compliance.yml`, `docker-lint.yml`, `sonarcloud.yml`, `sbom.yml`, `label-sync.yml` or `stale.yml` directly, change `@main`/`@v1`/`@v2` to `@v3`. Copy the `permissions:` and `secrets:` blocks from the matching file in [`workflow-templates/`](https://github.com/Orion-Digital-Solutions/.github/tree/main/workflow-templates). Their inputs are unchanged.
 
 One check-name change: in `docker-lint.yml` with `build-image: true`, **Vulnerability Scanning**, **Container Image SBOM** and **Image Efficiency (Dive)** are now steps of **Build Docker Image**. A new **Publish container SBOM** job runs only on releases or with `sbom-attest`. Update required checks if you required the old names.
 
@@ -271,7 +272,7 @@ Still stuck: open an issue in [`orion-digital-solutions/.github`](https://github
 
 ## Done checklist
 
-- [ ] `.github/workflows/ci.yml` calls `orion-digital-solutions/.github/.github/workflows/ci.yml@v2`
+- [ ] `.github/workflows/ci.yml` calls `orion-digital-solutions/.github/.github/workflows/ci.yml@v3`
 - [ ] Calling job id is `ci` with `name: Orion CI`
 - [ ] Top-level `permissions:` block as in [B2](#b2-declare-permissions-top-level-of-the-file)
 - [ ] Named `secrets:` as in [B3](#b3-pass-named-secrets); no `secrets: inherit` anywhere
@@ -291,8 +292,8 @@ You are updating one repository to Orion CI v2. Follow these steps exactly. Do n
 - Match: edit each matching file in place (Step 2).
 
 **Step 2: edit each calling job.**
-1. Change the ref after `@` in every `uses: orion-digital-solutions/.github/.github/workflows/<file>.yml@<ref>` to `@v2`. Do not change `<file>`.
-2. For the orchestrator (`ci.yml@v2`): the calling job's id must be `ci` and its `name:` must be `Orion CI`. If the id differs, ask the user before renaming it, because other jobs' `needs:` may reference it.
+1. Change the ref after `@` in every `uses: orion-digital-solutions/.github/.github/workflows/<file>.yml@<ref>` to `@v3`. Do not change `<file>`.
+2. For the orchestrator (`ci.yml@v3`): the calling job's id must be `ci` and its `name:` must be `Orion CI`. If the id differs, ask the user before renaming it, because other jobs' `needs:` may reference it.
 3. Replace `secrets: inherit` with the named block from [B3](#b3-pass-named-secrets) (orchestrator), or with the `secrets:` block of the matching template in `workflow-templates/`. Remove the `secrets:` key entirely for `license-compliance.yml`, `sbom.yml`, `release-please.yml`, `label-sync.yml` and `stale.yml`.
 4. Ensure the workflow-level `permissions:` block contains at least the scopes in [B2](#b2-declare-permissions-top-level-of-the-file) (orchestrator) or in the matching template. If the file sets `permissions:` on the calling job instead, update that job-level block. Never remove scopes that other jobs in the same file need.
 5. Keep every existing `with:` input and its value. Do not add inputs the repository did not have, except as the next item says.

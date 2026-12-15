@@ -2,6 +2,27 @@
 
 Changes to the shared workflows, newest first. Releases follow [CONTRIBUTING.md, "Releasing the shared workflows"](CONTRIBUTING.md#releasing-the-shared-workflows); each `vX.Y.Z` also has a GitHub Release with the same notes. Releases up to v2.0.0 are documented only in [GitHub Releases](https://github.com/Orion-Digital-Solutions/.github/releases).
 
+## v3.0.0 (2026-12-15)
+
+**Breaking:** callers of `ci.yml` and `license-compliance.yml` must add `packages: read` to their `permissions:` block before moving to `@v3`, or the run fails at start-up. Everything else is unchanged: same inputs, secrets and check names. `@v2` is not affected and keeps v2.2.0. See [MIGRATION.md, "Migrating from v2 to v3"](MIGRATION.md#migrating-from-v2-to-v3).
+
+### Changed
+
+- **The licence install command can read private GitHub Packages with the repository's own token.** The licence job (`Fast checks` in `ci.yml`, `OSS License Compliance` in `license-compliance.yml`) now requests `packages: read`, and its token is exported to `license-install-command` / `install-command` as `NODE_AUTH_TOKEN`. No PAT needed for packages published from the repository or that give it access under **Manage Actions access**.
+- `PACKAGES_TOKEN` is now only an override, for packages or registries the job token cannot read.
+
+### Fixed
+
+- v2.2.0 documented passing `${{ secrets.GITHUB_TOKEN }}` as `PACKAGES_TOKEN`. That cannot work: a token passed into a reusable workflow carries the called job's permissions, and the v2 licence job had no `packages` scope, so pnpm failed with `ERR_PNPM_TARBALL_URL_MISMATCH` on private packages. Callers that did this can drop the secret on v3.
+
+### Security
+
+- Every install command now receives a token: the caller's own repository-scoped token, limited to the licence job's permissions (`contents: read`, `security-events: write`, `actions: read`, `packages: read`). The CI gate still reads the secret and dependency verdicts from outputs written before the command runs.
+
+### Docs
+
+- README, templates and ADOPTING now use `@v3` and the `packages: read` permission; new MIGRATION section "Migrating from v2 to v3".
+
 ## v2.2.0 (2026-12-15)
 
 Backward compatible: one new optional secret, no new permissions. Callers on `@v2` get this when `v2` moves; nothing to change unless you need it.
