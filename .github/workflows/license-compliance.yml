@@ -2,7 +2,7 @@ name: License Compliance (Reusable)
 
 # Reusable workflow — scans dependencies for OSS license compliance using Trivy.
 #
-# Caller usage (no secrets needed; the calling job must grant at least these):
+# Caller usage (the calling job must grant at least these):
 #   permissions:
 #     contents: read
 #     security-events: write
@@ -11,6 +11,8 @@ name: License Compliance (Reusable)
 #   with:
 #     forbidden-licenses: "GPL-2.0,GPL-3.0,AGPL-3.0"
 #     install-command: "npm ci --omit=dev --ignore-scripts"
+#   secrets:                                  # optional, only for private packages
+#     PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
 #
 # ── Where Trivy reads licences from (fs scan) ────────────────────────────────
 # Lock files alone only carry licences for npm (package-lock.json). For the
@@ -98,6 +100,11 @@ on:
         type: string
         default: "ubuntu-latest"
 
+    secrets:
+      PACKAGES_TOKEN:
+        description: "Read-only package-registry token (e.g. read:packages for private npm packages on GitHub Packages), exported to install-command only, as NODE_AUTH_TOKEN"
+        required: false
+
 # Default for any job without its own block: read-only.
 permissions:
   contents: read
@@ -130,4 +137,5 @@ jobs:
           scan-path:          ${{ inputs.scan-path }}
           severity:           ${{ inputs.severity }}
           install-command:    ${{ inputs.install-command }}
+          registry-token:     ${{ secrets.PACKAGES_TOKEN }}
           upload-sarif:       ${{ inputs.upload-sarif }}

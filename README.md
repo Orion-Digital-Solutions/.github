@@ -196,6 +196,7 @@ You may use two physically different tokens in SonarCloud (best for least privil
 |--------|----------|-------------|
 | `GITLEAKS_LICENSE` | No | Gitleaks Pro license key. Unlocks additional secret detection rules. Leave unset to use the free ruleset. |
 | `AZURE_NPM_TOKEN` | No | Read-only token for the private Azure Artifacts npm feed. Passed to the Docker image build as a BuildKit secret, only when the build pulls private npm packages. |
+| `PACKAGES_TOKEN` | No | Read-only package-registry token (for GitHub Packages: `read:packages`). Exported as `NODE_AUTH_TOKEN` to `license-install-command` (`install-command` in `license-compliance.yml`) and to nothing else. Pass it only when that command installs private packages. See "Private packages" under [License compliance only](#license-compliance-only). |
 | `RELEASE_APP_PRIVATE_KEY` | No | Private key (PEM) of a GitHub App used to mint the Release Please token, together with the `release-app-id` input (`app-id` when calling `release-please.yml` directly). Release PRs and releases created with the default `GITHUB_TOKEN` do not trigger other workflows; with the App they do. If either the key or the App ID is missing, Release Please falls back to `GITHUB_TOKEN`. The App needs Contents, Pull requests and Issues set to Read and write. |
 
 ### Workflow permissions
@@ -530,6 +531,15 @@ With default inputs, findings are also sent to the repository **Security → Cod
 | Go | `vendor/` next to `go.mod`, or `$GOPATH/pkg/mod` (a custom `GOMODCACHE` is not read) | `go mod download` |
 
 Pipenv, Poetry and uv lock files get no licence data from Trivy at all.
+
+**Private packages.** If the install command pulls private npm packages (for example from GitHub Packages), pass the optional `PACKAGES_TOKEN` secret, holding a read-only token. The shared workflow exports it as `NODE_AUTH_TOKEN` to the install command only. Your repository's `.npmrc` must read it from there:
+
+```ini
+@your-scope:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+`install-command` is your own code, so this hands your token to your own command, nothing more. The secret and dependency verdicts are recorded before the command runs, so it cannot change them.
 
 #### SBOM generation only
 
