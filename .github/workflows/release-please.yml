@@ -300,7 +300,7 @@ jobs:
       - name: Run Release Please (single package)
         id: rp
         if: ${{ !inputs.manifest-mode && inputs.release-type != '' }}
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
           token:           ${{ steps.app-token.outputs.token || github.token }}
           release-type:    ${{ inputs.release-type }}
@@ -313,7 +313,7 @@ jobs:
       - name: Run Release Please (manifest / monorepo)
         id: rpm
         if: ${{ inputs.manifest-mode }}
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
           token:         ${{ steps.app-token.outputs.token || github.token }}
           config-file:   ${{ inputs.config-file }}
@@ -344,7 +344,7 @@ jobs:
       # are attached explicitly in the next step instead.
       - name: Generate SBOM — SPDX JSON
         if: inputs.generate-sbom-on-release
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path:                  "."
           format:                spdx-json
@@ -355,7 +355,7 @@ jobs:
 
       - name: Generate SBOM — CycloneDX JSON
         if: inputs.generate-sbom-on-release
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path:                  "."
           format:                cyclonedx-json
